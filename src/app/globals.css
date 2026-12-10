@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+/*
+ * Century design tokens. The single source of truth for colour.
+ * Components use the Tailwind names in @theme below (bg-primary, text-ink, ...),
+ * never raw hex values. See DESIGN.md.
+ *
+ * Exactly two themes. Light is the default (:root). Dark applies when
+ * next-themes puts class="dark" on <html>. prefers-color-scheme is ignored.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #fff8f0; /* warm cream */
+  --surface: #ffffff;
+  --surface-2: #fdf3e8; /* subtle fill inside cards */
+  --line: #f0e6da;
+
+  /* Text */
+  --ink: #16130f;
+  --muted: #6f665c; /* 5.3:1 on bg */
+
+  /* Brand + accents */
+  --primary: #ff5a1f; /* vivid orange: ring, main buttons */
+  --primary-strong: #c2410c; /* orange for TEXT on light surfaces (4.9:1) */
+  --on-primary: #16130f; /* ink on orange is 5.9:1; white would be 3.1:1 */
+  --sun: #ffc83d;
+  --lime: #b6f23c;
+  /* Deepest green, reached at double the target. See limeForOver(). */
+  --lime-deep: #2f6b0a;
+  --violet: #7b5cff;
+  --pink: #ff6fa8;
+
+  /* Accent colours that are dark enough for icons and small text */
+  --sun-strong: #9a5b00;
+  --lime-strong: #3f6212;
+  --violet-strong: #5b3fe0;
+  --pink-strong: #b0235e;
+
+  --danger: #c81e1e;
+  --danger-strong: #b91c1c;
+
+  /* Shadows: soft, warm and layered */
+  --shadow-card:
+    0 1px 2px rgb(120 72 30 / 0.05), 0 6px 16px -6px rgb(120 72 30 / 0.1),
+    0 24px 48px -28px rgb(255 90 31 / 0.18);
+  --shadow-pop: 0 2px 4px rgb(120 72 30 / 0.08), 0 16px 40px -12px rgb(120 72 30 / 0.22);
+  --glow-lime: 0 0 0 8px color-mix(in oklab, var(--lime) 22%, transparent);
+
+  /* Arrow on the deepest greens (6.5:1 on --lime-deep) */
+  --on-deep: #ffffff;
+
+  /* Tint strength. Dark mode uses less so muted text on tints stays AA (4.5:1). */
+  --tint-sun: 22%;
+  --tint-lime: 22%;
+
+  /* Shadow where the ring overlaps itself past 100% */
+  --ring-shadow: rgb(22 19 15 / 0.55);
+
+  /* Toasts are always a dark chip, in both themes */
+  --toast: #16130f;
+  --on-toast: #f7f2ea;
+
+  /* Decorative dots */
+  --dot: rgb(22 19 15 / 0.07);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: #0f0e0d;
+  --surface: #1a1816;
+  --surface-2: #221f1c;
+  --line: #2a2622;
+
+  --ink: #f7f2ea;
+  --muted: #a39a8e; /* 6.9:1 on bg */
+
+  /* Same accents, slightly brighter so they glow on dark */
+  --primary: #ff6b33;
+  --primary-strong: #ff8a5c;
+  --on-primary: #16130f;
+  --sun: #ffd25c;
+  --lime: #c2f55a;
+  --lime-deep: #3e8a12;
+  --violet: #9580ff;
+  --pink: #ff85b6;
+
+  --sun-strong: #ffd25c;
+  --lime-strong: #c2f55a;
+  --violet-strong: #b3a3ff;
+  --pink-strong: #ff9fc5;
+
+  --danger: #f87171;
+  --danger-strong: #fca5a5;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 2px 4px rgb(0 0 0 / 0.5), 0 20px 48px -12px rgb(0 0 0 / 0.8);
+  --glow-lime: 0 0 0 8px color-mix(in oklab, var(--lime) 16%, transparent);
+
+  --ring-shadow: rgb(0 0 0 / 0.8);
+  --tint-sun: 12%;
+  --tint-lime: 12%;
+  --toast: #2e2a26;
+  --on-toast: #f7f2ea;
+
+  --dot: rgb(247 242 234 / 0.06);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-on-primary: var(--on-primary);
+  --color-sun: var(--sun);
+  --color-lime: var(--lime);
+  --color-lime-deep: var(--lime-deep);
+  --color-violet: var(--violet);
+  --color-pink: var(--pink);
+  --color-sun-strong: var(--sun-strong);
+  --color-lime-strong: var(--lime-strong);
+  --color-violet-strong: var(--violet-strong);
+  --color-pink-strong: var(--pink-strong);
+  --color-danger: var(--danger);
+  --color-danger-strong: var(--danger-strong);
+  --color-toast: var(--toast);
+  --color-on-toast: var(--on-toast);
+
+  /* Tints, mixed from the accents so both themes stay in sync */
+  --color-primary-tint: color-mix(in oklab, var(--primary) 14%, var(--surface));
+  --color-sun-tint: color-mix(in oklab, var(--sun) var(--tint-sun), var(--surface));
+  --color-lime-tint: color-mix(in oklab, var(--lime) var(--tint-lime), var(--surface));
+  --color-violet-tint: color-mix(in oklab, var(--violet) 13%, var(--surface));
+  --color-pink-tint: color-mix(in oklab, var(--pink) 15%, var(--surface));
+  --color-danger-tint: color-mix(in oklab, var(--danger) 10%, var(--surface));
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-glow-lime: var(--glow-lime);
+
+  --radius-card: 24px;
+  --radius-button: 16px;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --animate-shimmer: shimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -150% 0;
+  }
+  60%,
+  100% {
+    background-position: 250% 0;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+  /* Orange focus ring for keyboard users, everywhere. */
+  :focus-visible {
+    outline: 2.5px solid var(--primary);
+    outline-offset: 3px;
+  }
+  /* Skip-link target: focusable, but no ring around the whole page. */
+  main[tabindex="-1"]:focus {
+    outline: none;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 30%, transparent);
+  }
+}
+
+/*
+ * Smooth theme switch. ThemeToggle adds .theme-transition to <html> for
+ * ~300ms only when the user switches, so the first page load never animates.
+ */
+.theme-transition,
+.theme-transition *,
+.theme-transition *::before,
+.theme-transition *::after {
+  transition:
+    background-color 250ms ease,
+    border-color 250ms ease,
+    color 250ms ease,
+    fill 250ms ease,
+    stroke 250ms ease,
+    box-shadow 250ms ease !important;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Huge daily count: 72px on phones up to 120px on desktop. */
+@utility text-display {
+  font-size: clamp(4.5rem, 3rem + 6vw, 7.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Faint dotted texture for decorative backgrounds. */
+@utility bg-dots {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-transition,
+  .theme-transition * {
+    transition: none !important;
+  }
+}
