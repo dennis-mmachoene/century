@@ -11,7 +11,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/unit/**/*.test.ts"],
+    // Integration tests need MONGODB_TEST_URI and skip without it.
+    include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
     restoreMocks: true,
   },
 });
