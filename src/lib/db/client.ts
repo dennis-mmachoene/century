@@ -1,6 +1,6 @@
 import "server-only";
 import { MongoClient, type Db, type MongoClientOptions } from "mongodb";
-import { getEnv } from "@/lib/env";
+import { getEnv, isLocalPreview } from "@/lib/env";
 
 /**
  * One cached MongoClient per server instance.
@@ -40,8 +40,10 @@ function isLocalUri(uri: string): boolean {
 
 function createClient(): Promise<MongoClient> {
   const env = getEnv();
-  // Allow a plain local MongoDB (no TLS) only outside production.
-  const useTls = !(env.NODE_ENV !== "production" && isLocalUri(env.MONGODB_URI));
+  // A plain local MongoDB (no TLS) is allowed in development, and for a
+  // production build tested on this computer (see isLocalPreview). Never on Vercel.
+  const localOnly = env.NODE_ENV !== "production" || isLocalPreview(env);
+  const useTls = !(localOnly && isLocalUri(env.MONGODB_URI));
   const client = new MongoClient(env.MONGODB_URI, { ...options, tls: useTls });
   return client.connect();
 }

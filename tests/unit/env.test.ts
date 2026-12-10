@@ -109,3 +109,13 @@ describe("parseEnv", () => {
     }
   });
 });
+
+describe("isLocalPreview", () => {
+  it("is true only for a localhost APP_URL outside Vercel", async () => {
+    const { isLocalPreview } = await import("@/lib/env");
+    expect(isLocalPreview({ APP_URL: "http://localhost:3100" })).toBe(true);
+    expect(isLocalPreview({ APP_URL: "http://localhost:3100", VERCEL: "1" })).toBe(false);
+    expect(isLocalPreview({ APP_URL: "https://century.example" })).toBe(false);
+    expect(isLocalPreview({})).toBe(false);
+  });
+});

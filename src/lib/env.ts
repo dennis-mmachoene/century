@@ -145,7 +145,7 @@ export type Env = z.infer<typeof envSchema>;
 
 const LOCALHOST_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-function isLocalPreview(env: {
+export function isLocalPreview(env: {
   APP_URL?: string | undefined;
   VERCEL?: string | undefined;
 }): boolean {
