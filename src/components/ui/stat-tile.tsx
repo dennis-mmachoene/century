@@ -3,15 +3,15 @@ import { Card } from "./card";
 
 type Tone = "sun" | "violet" | "lime" | "pink" | "primary";
 
+// Bright fills keep dark icons in both themes, so they stay visible in dark mode.
 const iconTone: Record<Tone, string> = {
-  sun: "bg-sun text-ink",
+  sun: "bg-sun text-on-primary",
   violet: "bg-violet text-white",
-  lime: "bg-lime text-ink",
-  pink: "bg-pink text-ink",
+  lime: "bg-lime text-on-primary",
+  pink: "bg-pink text-on-primary",
   primary: "bg-primary text-on-primary",
 };
 
-/** Softly tinted card with an icon, a label and a large number. */
 export function StatTile({
   label,
   value,

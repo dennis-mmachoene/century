@@ -20,6 +20,7 @@ export function TimelineItem({
   time,
   tone,
   isLast,
+  saving = false,
   onEdit,
   onDelete,
 }: {
@@ -28,11 +29,17 @@ export function TimelineItem({
   time: string;
   tone: DotTone;
   isLast: boolean;
+  /** Not confirmed by the server yet: shown faintly with "Saving…". */
+  saving?: boolean;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
   return (
-    <div className="group relative flex items-center gap-3 py-1.5 sm:gap-4">
+    <div
+      className={`group relative flex items-center gap-3 py-1.5 transition-opacity sm:gap-4 ${
+        saving ? "opacity-60" : ""
+      }`}
+    >
       {/* Connector line */}
       {!isLast ? (
         <span
@@ -53,7 +60,11 @@ export function TimelineItem({
         <span className="text-muted" aria-hidden="true">
           ·
         </span>
-        <time className="text-muted tabular">{time}</time>
+        {saving ? (
+          <span className="text-muted italic">Saving…</span>
+        ) : (
+          <time className="text-muted tabular">{time}</time>
+        )}
       </p>
       {onEdit || onDelete ? (
         <div className="flex gap-0.5 transition-opacity duration-200 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">

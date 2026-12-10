@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AppNav } from "@/components/app-nav";
 import { Logo } from "@/components/logo";
+import { OfflineBanner } from "@/components/offline-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
@@ -13,7 +14,6 @@ async function AccountMenu() {
   return <UserMenu name={user.name} email={user.email} signOutAction={signOutAction} />;
 }
 
-/** Shell for signed-in pages: logo, navigation, theme toggle and account menu. */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col px-4 pt-4 sm:px-6">
@@ -29,6 +29,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </div>
       </header>
+      <OfflineBanner />
       {children}
     </div>
   );

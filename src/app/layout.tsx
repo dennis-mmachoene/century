@@ -2,13 +2,16 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { ServiceWorker } from "@/components/service-worker";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Century", template: "%s · Century" },
+  title: { default: "Century by Open Air", template: "%s · Century" },
   description: "Log every set. Reach 100 push-ups a day.",
   applicationName: "Century",
+  authors: [{ name: "Open Air" }],
+  creator: "Open Air",
   appleWebApp: { capable: true, title: "Century", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
@@ -38,6 +41,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           Skip to main content
         </a>
         <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
+        <ServiceWorker />
       </body>
     </html>
   );

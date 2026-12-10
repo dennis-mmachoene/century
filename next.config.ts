@@ -6,7 +6,11 @@ const nextConfig: NextConfig = {
   // nonce-based CSP needs every page rendered per request (see SECURITY.md).
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: STATIC_SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: STATIC_SECURITY_HEADERS },
+      // Always check for a new service worker, so fixes reach people quickly.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+    ];
   },
   turbopack: {
     rules: {

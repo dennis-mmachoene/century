@@ -68,7 +68,7 @@ export function formatLongDate(localDate: string): string {
 export function Heatmap({
   month,
   totals,
-  target,
+  targetFor,
   todayLocalDate,
   selected,
   onSelect,
@@ -77,7 +77,8 @@ export function Heatmap({
   month: string;
   /** localDate → total */
   totals: Map<string, number>;
-  target: number;
+  /** The target that applied on a given day. */
+  targetFor: (localDate: string) => number;
   todayLocalDate: string;
   selected: string | null;
   onSelect: (localDate: string) => void;
@@ -138,6 +139,7 @@ export function Heatmap({
         {dates.map((date, i) => {
           const future = date > todayLocalDate;
           const total = totals.get(date) ?? 0;
+          const target = targetFor(date);
           const level = heatLevel(total, target);
           const isToday = date === todayLocalDate;
           const isSelected = date === selected;

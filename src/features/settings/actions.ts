@@ -2,18 +2,21 @@
 
 import { z } from "zod";
 import { signOut } from "@/auth";
-import { getSessionUserId } from "@/features/auth/server/session";
+import { verifyPassword } from "@/features/auth/server/password";
+import { getActiveUserId, getSession, signedInWithin } from "@/features/auth/server/session";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
-import { saveDetectedTimezone } from "@/lib/repositories/users.repository";
-import { rateLimit } from "@/lib/security/rate-limit";
+import { getPasswordHash, saveDetectedTimezone } from "@/lib/repositories/users.repository";
+import { rateLimit, rateLimitMessage } from "@/lib/security/rate-limit";
 import { timezoneSchema } from "@/lib/validation/common";
 import {
   dailyTargetSchema,
   deleteAccountSchema,
   profileSchema,
+  REAUTH_WINDOW_SECONDS,
   timezoneUpdateSchema,
 } from "./schemas";
 import { deleteAccount, saveSettings } from "./service";
+import { logError } from "@/lib/log";
 
 /**
  * Settings Server Actions. Same pattern as the sets actions:
@@ -23,10 +26,17 @@ import { deleteAccount, saveSettings } from "./service";
 const SERVER_ERROR = "Couldn't save that. Please try again.";
 
 async function guard(): Promise<{ userId: string } | { error: ActionResult<never> }> {
-  const userId = await getSessionUserId();
-  if (!userId) return { error: fail("unauthorized", "Please sign in again.") };
+  let userId: string | null;
+  try {
+    userId = await getActiveUserId();
+  } catch (err) {
+    void logError("settings", "session check failed", err);
+    return { error: fail("server_error", SERVER_ERROR) };
+  }
+  if (!userId)
+    return { error: fail("unauthorized", "Your session has ended. Please sign in again.") };
   const limited = await rateLimit("write", userId);
-  if (!limited.success) return { error: fail("rate_limited", "Please try again in a moment.") };
+  if (!limited.success) return { error: fail("rate_limited", rateLimitMessage(limited)) };
   return { userId };
 }
 
@@ -49,8 +59,8 @@ async function update<S extends z.ZodType<Record<string, unknown>>>(
     return saved
       ? ok(parsed.data)
       : fail("not_found", "Your account wasn't found. Please sign in again.");
-  } catch {
-    console.error("[settings] update failed");
+  } catch (err) {
+    void logError("settings", "update failed", err);
     return fail("server_error", SERVER_ERROR);
   }
 }
@@ -74,18 +84,52 @@ export async function updateTimezoneAction(input: unknown) {
 export async function deleteAccountAction(input: unknown): Promise<ActionResult> {
   const g = await guard();
   if ("error" in g) return g.error;
-  if (!deleteAccountSchema.safeParse(input).success) {
-    return fail("validation", 'Type "DELETE" to confirm.');
-  }
+  const parsed = deleteAccountSchema.safeParse(input);
+  if (!parsed.success) return fail("validation", 'Type "DELETE" to confirm.');
+
+  // Prove it's really you: an unlocked phone shouldn't be enough to erase everything.
+  const proof = await checkIdentity(g.userId, parsed.data.password);
+  if (proof) return proof;
+
   try {
     await deleteAccount(g.userId);
-  } catch {
-    console.error("[settings] account deletion failed");
+  } catch (err) {
+    void logError("settings", "account deletion failed", err);
     return fail("server_error", "Couldn't delete your account. Please try again.");
   }
   // Clears the session cookie. Outside the try so the redirect isn't swallowed.
   await signOut({ redirectTo: "/?deleted=1" });
   return ok(undefined);
+}
+
+/** Returns an error if the person couldn't prove it's them, or null if they did. */
+async function checkIdentity(
+  userId: string,
+  password: string | undefined,
+): Promise<ActionResult<never> | null> {
+  try {
+    const hash = await getPasswordHash(userId);
+    if (hash) {
+      const limited = await rateLimit("reauth", userId);
+      if (!limited.success) return fail("rate_limited", rateLimitMessage(limited));
+      const ok = password ? await verifyPassword(password, hash) : false;
+      return ok
+        ? null
+        : fail("validation", "That password isn't right.", {
+            password: ["That password isn't right."],
+          });
+    }
+    // Google-only account: needs a recent Google sign-in.
+    return signedInWithin(await getSession(), REAUTH_WINDOW_SECONDS)
+      ? null
+      : fail(
+          "reauth_required",
+          "For your safety, sign in with Google again to delete your account.",
+        );
+  } catch (err) {
+    void logError("settings", "identity check failed", err);
+    return fail("server_error", "Couldn't delete your account. Please try again.");
+  }
 }
 
 const detectedTimezoneSchema = z.object({ timezone: timezoneSchema }).strict();
@@ -103,8 +147,8 @@ export async function saveDetectedTimezoneAction(
   if (!parsed.success) return fail("validation", "Unknown timezone.");
   try {
     return ok({ changed: await saveDetectedTimezone(g.userId, parsed.data.timezone) });
-  } catch {
-    console.error("[settings] save detected timezone failed");
+  } catch (err) {
+    void logError("settings", "save detected timezone failed", err);
     return fail("server_error", "Couldn't save your timezone.");
   }
 }

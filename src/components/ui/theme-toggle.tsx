@@ -4,19 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useSyncExternalStore } from "react";
 import type { Theme } from "@/components/theme-provider";
-
-const noop = () => () => {};
-
-/** True only after hydration, so server and first client render match. */
-export function useMounted(): boolean {
-  return useSyncExternalStore(
-    noop,
-    () => true,
-    () => false,
-  );
-}
+import { useMounted } from "@/lib/hooks/use-mounted";
 
 /** Switches theme with a short colour transition (never on first load). */
 export function useThemeSwitch(): { theme: Theme; setTheme: (t: Theme) => void } {
@@ -33,7 +22,6 @@ export function useThemeSwitch(): { theme: Theme; setTheme: (t: Theme) => void }
   };
 }
 
-/** Two-state Sun/Moon toggle for the header. */
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const mounted = useMounted();
   const { theme, setTheme } = useThemeSwitch();

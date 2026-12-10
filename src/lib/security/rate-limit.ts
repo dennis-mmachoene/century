@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { Ratelimit, type Duration } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { getEnv } from "@/lib/env";
@@ -11,8 +11,15 @@ import { getEnv } from "@/lib/env";
  * function instances. Local dev without Upstash keys falls back to an
  * in-memory limiter (per process), which is fine for one dev server.
  *
- * Keys are SHA-256 hashed, so raw emails and IPs are never stored in Redis.
+ * Keys are HMAC-SHA-256 hashed with AUTH_SECRET, so raw emails and IPs are
+ * never stored in Redis, and someone with Redis access can't test guesses.
+ *
+ * If Upstash is slow or down, sign-in style buckets refuse the request
+ * ("temporarily unavailable"), and the write bucket lets it through.
  */
+
+/** Upstash gets this long to answer before we treat it as unavailable. */
+const LIMITER_TIMEOUT_MS = 1500;
 
 interface BucketConfig {
   limit: number;
@@ -29,19 +36,27 @@ export const RATE_LIMITS = {
   signInIp: { limit: 20, window: "15 m", windowMs: 15 * 60_000, failClosed: true },
   /** New accounts from one IP. */
   signUpIp: { limit: 5, window: "1 h", windowMs: 60 * 60_000, failClosed: true },
+  /** Password-reset and verification emails to one address. Stops inbox flooding. */
+  emailSendAddress: { limit: 3, window: "1 h", windowMs: 60 * 60_000, failClosed: true },
+  /** Password-reset and verification emails requested from one IP. */
+  emailSendIp: { limit: 10, window: "1 h", windowMs: 60 * 60_000, failClosed: true },
+  /** Password checks before deleting an account, per user. */
+  reauth: { limit: 5, window: "15 m", windowMs: 15 * 60_000, failClosed: true },
   /** Writes (log, edit, delete sets; settings) per user. */
   write: { limit: 60, window: "1 m", windowMs: 60_000, failClosed: false },
 } as const satisfies Record<string, BucketConfig>;
 
 export type RateLimitBucket = keyof typeof RATE_LIMITS;
 
-export interface RateLimitResult {
-  success: boolean;
-  retryAfterSeconds: number;
-}
+/**
+ * `limited`: too many attempts. `unavailable`: the limiter couldn't answer
+ * and this bucket fails closed. Callers show different messages for each.
+ */
+export type RateLimitResult =
+  { success: true } | { success: false; reason: "limited" | "unavailable" };
 
 function hashKey(value: string): string {
-  return createHash("sha256").update(value).digest("hex").slice(0, 32);
+  return createHmac("sha256", getEnv().AUTH_SECRET).update(value).digest("hex").slice(0, 32);
 }
 
 // ---------- Upstash ----------
@@ -69,6 +84,7 @@ function getUpstashLimiters(): Map<RateLimitBucket, Ratelimit> | null {
           limiter: Ratelimit.slidingWindow(cfg.limit, cfg.window),
           prefix: `century:rl:${bucket}`,
           analytics: false,
+          timeout: LIMITER_TIMEOUT_MS,
         }),
       ];
     }),
@@ -88,14 +104,10 @@ export function memoryLimit(
   const cfg = RATE_LIMITS[bucket];
   const id = `${bucket}:${key}`;
   const recent = (memory.get(id) ?? []).filter((t) => now - t < cfg.windowMs);
-  if (recent.length >= cfg.limit) {
-    const oldest = recent[0] ?? now;
-    memory.set(id, recent);
-    return { success: false, retryAfterSeconds: Math.ceil((oldest + cfg.windowMs - now) / 1000) };
-  }
-  recent.push(now);
   memory.set(id, recent);
-  return { success: true, retryAfterSeconds: 0 };
+  if (recent.length >= cfg.limit) return { success: false, reason: "limited" };
+  recent.push(now);
+  return { success: true };
 }
 
 /** Test helper. */
@@ -109,26 +121,51 @@ export async function rateLimit(bucket: RateLimitBucket, rawKey: string): Promis
   const key = hashKey(rawKey);
   const limiters = getUpstashLimiters();
   if (!limiters) return memoryLimit(bucket, key);
-
   const limiter = limiters.get(bucket);
-  if (!limiter) return { success: false, retryAfterSeconds: 60 };
+  return limiter ? checkUpstash(limiter, bucket, key) : unavailable(bucket);
+}
+
+async function checkUpstash(
+  limiter: Ratelimit,
+  bucket: RateLimitBucket,
+  key: string,
+): Promise<RateLimitResult> {
   try {
     const res = await limiter.limit(key);
-    return {
-      success: res.success,
-      retryAfterSeconds: res.success ? 0 : Math.max(1, Math.ceil((res.reset - Date.now()) / 1000)),
-    };
+    // On timeout Upstash answers "success" with reason "timeout": that is not a real check.
+    if (res.reason === "timeout") return unavailable(bucket);
+    return res.success ? { success: true } : { success: false, reason: "limited" };
   } catch {
-    console.warn(`[rate-limit] limiter unavailable for bucket "${bucket}"`);
-    return RATE_LIMITS[bucket].failClosed
-      ? { success: false, retryAfterSeconds: 60 }
-      : { success: true, retryAfterSeconds: 0 };
+    return unavailable(bucket);
   }
 }
 
-/** Best-effort client IP. Vercel sets x-forwarded-for; the first entry is the client. */
+function unavailable(bucket: RateLimitBucket): RateLimitResult {
+  console.warn(`[rate-limit] limiter unavailable for bucket "${bucket}"`);
+  return RATE_LIMITS[bucket].failClosed
+    ? { success: false, reason: "unavailable" }
+    : { success: true };
+}
+
+/**
+ * The visitor's IP address, as reported by the hosting platform.
+ *
+ * Century is deployed on Vercel, which sets `x-real-ip` and `x-forwarded-for`
+ * itself and overwrites any value the visitor sends, so they can be trusted
+ * there. Behind another proxy, check that it does the same before relying on
+ * the IP buckets. Requests with no address share one "unknown" bucket, which
+ * fills quickly: that is deliberate (it fails safe, not open).
+ */
 export function clientIpFrom(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  return first || headers.get("x-real-ip") || "unknown";
+  const real = headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const first = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return first || "unknown";
+}
+
+/** User-facing text for a refused attempt. */
+export function rateLimitMessage(result: { reason: "limited" | "unavailable" }): string {
+  return result.reason === "unavailable"
+    ? "This is temporarily unavailable. Please try again in a few minutes."
+    : "Too many attempts. Please wait a few minutes and try again.";
 }

@@ -4,15 +4,15 @@ import type { MetadataRoute } from "next";
  * Web app manifest: makes Century installable ("Add to Home Screen").
  * Opens straight to today's dashboard in its own window.
  *
- * There is deliberately no service worker / offline cache: every page is
- * per-user and per-request, and caching signed-in pages on a shared device
- * would be a privacy risk. Installing works without one in current browsers.
+ * The service worker (public/sw.js) caches one thing only: a static
+ * "you're offline" page. Signed-in pages and data are never cached, since
+ * that would be a privacy risk on a shared device.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Century: 100 push-ups a day",
+    name: "Century by Open Air",
     short_name: "Century",
-    description: "Log every set. Watch the ring close.",
+    description: "Log every set. Reach 100 push-ups a day.",
     id: "/",
     start_url: "/dashboard",
     scope: "/",

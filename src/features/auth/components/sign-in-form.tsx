@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { keepFormValues } from "@/lib/client/keep-form-values";
 import { PasswordField, TextField } from "@/components/ui/text-field";
 import { signInAction, type AuthFormState } from "../actions";
 import { FormAlert } from "./form-alert";
@@ -12,7 +14,12 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
   const error = state && !state.ok ? state.error : null;
 
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form
+      action={action}
+      onSubmit={keepFormValues(action)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
       <FormAlert message={error?.message} />
       <TextField
@@ -31,6 +38,12 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
         required
         maxLength={256}
       />
+      <Link
+        href="/forgot-password"
+        className="-mt-1 self-end text-sm font-semibold text-primary-strong underline-offset-4 hover:underline"
+      >
+        Forgot password?
+      </Link>
       <Button
         type="submit"
         size="lg"

@@ -1,10 +1,20 @@
 import { buttonClasses } from "@/components/ui/button";
 import { googleSignInAction } from "../actions";
 
-export function GoogleButton({ callbackUrl }: { callbackUrl: string }) {
+export function GoogleButton({
+  callbackUrl,
+  label = "Continue with Google",
+  reauth = false,
+}: {
+  callbackUrl: string;
+  label?: string;
+  /** Ask Google to show the account picker again (used to confirm it's you). */
+  reauth?: boolean;
+}) {
   return (
     <form action={googleSignInAction}>
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
+      {reauth ? <input type="hidden" name="reauth" value="1" /> : null}
       <button
         type="submit"
         className={buttonClasses({
@@ -32,7 +42,7 @@ export function GoogleButton({ callbackUrl }: { callbackUrl: string }) {
             d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.96 10.96 0 0 0 12 1 11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38Z"
           />
         </svg>
-        Continue with Google
+        {label}
       </button>
     </form>
   );

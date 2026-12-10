@@ -1,10 +1,15 @@
 import { addDays, daysBetween } from "@/lib/time/local-date";
+import { toTargetFn, type TargetInput } from "./targets";
+
+export * from "./targets";
 
 /**
  * Streak and stats logic. Pure functions, no database, fully unit tested.
  *
  * Input is a list of daily totals keyed by local date (the user's calendar day).
  * Days that aren't in the list count as 0. Duplicate dates are added together.
+ * `target` is a fixed number or a per-day function (see ./targets.ts), so each
+ * day is judged against the target that applied on that day.
  */
 
 export interface DayTotal {
@@ -38,12 +43,13 @@ export function toTotalsMap(days: readonly DayTotal[]): Map<string, number> {
 /** Consecutive target-hit days ending exactly on `endDate` (0 if endDate missed). */
 export function streakEndingOn(
   totals: Map<string, number>,
-  target: number,
+  target: TargetInput,
   endDate: string,
 ): number {
+  const targetOn = toTargetFn(target);
   let streak = 0;
   let day = endDate;
-  while ((totals.get(day) ?? 0) >= target) {
+  while ((totals.get(day) ?? 0) >= targetOn(day)) {
     streak++;
     day = addDays(day, -1);
   }
@@ -54,14 +60,19 @@ export function streakEndingOn(
  * Current streak. Today still in progress does not break it: if today isn't
  * hit yet, the streak that ended yesterday still counts.
  */
-export function currentStreak(totals: Map<string, number>, target: number, today: string): number {
+export function currentStreak(
+  totals: Map<string, number>,
+  target: TargetInput,
+  today: string,
+): number {
   const throughToday = streakEndingOn(totals, target, today);
   return throughToday > 0 ? throughToday : streakEndingOn(totals, target, addDays(today, -1));
 }
 
-export function longestStreak(totals: Map<string, number>, target: number): number {
+export function longestStreak(totals: Map<string, number>, target: TargetInput): number {
+  const targetOn = toTargetFn(target);
   const hitDays = [...totals.entries()]
-    .filter(([, t]) => t >= target)
+    .filter(([d, t]) => t >= targetOn(d))
     .map(([d]) => d)
     .sort();
   let longest = 0;
@@ -93,7 +104,8 @@ export function averageOver(
   return Math.round(sum / span);
 }
 
-export function computeStats(days: readonly DayTotal[], target: number, today: string): Stats {
+export function computeStats(days: readonly DayTotal[], target: TargetInput, today: string): Stats {
+  const targetOn = toTargetFn(target);
   const totals = toTotalsMap(days);
   const dates = [...totals.keys()].sort();
   const firstDay = dates[0] ?? null;
@@ -104,7 +116,7 @@ export function computeStats(days: readonly DayTotal[], target: number, today: s
   for (const d of dates) {
     const t = totals.get(d) ?? 0;
     lifetime += t;
-    if (t >= target) hit++;
+    if (t >= targetOn(d)) hit++;
     // Ties keep the earlier day.
     if (!bestDay || t > bestDay.total) bestDay = { localDate: d, total: t };
   }

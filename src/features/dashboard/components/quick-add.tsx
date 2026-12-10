@@ -3,7 +3,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { MAX_REPS, MIN_REPS } from "@/features/sets/schemas";
 import { NumberStepper } from "@/components/ui/number-stepper";
 
 export const QUICK_AMOUNTS = [5, 10, 15, 20] as const;
@@ -30,12 +31,47 @@ function Pulse({ pulseKey }: { pulseKey: number }) {
  * Quick-add pills (+5 … +20) and a custom amount with an "Add set" button.
  * On phones it sits fixed at the bottom of the screen, within thumb reach.
  */
-export function QuickAdd({ onAdd }: { onAdd: (reps: number) => void }) {
+const CUSTOM_KEY = "century:custom-reps";
+
+const DEFAULT_CUSTOM = 12;
+const noop = () => () => {};
+
+function readCustom(): number {
+  try {
+    const n = Number(window.localStorage.getItem(CUSTOM_KEY));
+    return Number.isInteger(n) && n >= MIN_REPS && n <= MAX_REPS ? n : DEFAULT_CUSTOM;
+  } catch {
+    return DEFAULT_CUSTOM;
+  }
+}
+
+export function QuickAdd({
+  onAdd,
+  disabled = false,
+}: {
+  onAdd: (reps: number) => void;
+  /** Offline: logging is paused (a banner explains why). */
+  disabled?: boolean;
+}) {
   const reduce = useReducedMotion();
-  const [custom, setCustom] = useState(12);
+  // Remembers your last custom amount on this device (12 until the page has loaded).
+  const stored = useSyncExternalStore(noop, readCustom, () => DEFAULT_CUSTOM);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const custom = chosen ?? stored;
+  const [customValid, setCustomValid] = useState(true);
   const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);
 
+  function setCustom(n: number) {
+    setChosen(n);
+    try {
+      window.localStorage.setItem(CUSTOM_KEY, String(n));
+    } catch {
+      // Storage unavailable (private mode): it just won't be remembered.
+    }
+  }
+
   function log(reps: number, key: string) {
+    if (disabled) return;
     onAdd(reps);
     setPulse((p) => ({ key, n: (p?.n ?? 0) + 1 }));
   }
@@ -58,10 +94,11 @@ export function QuickAdd({ onAdd }: { onAdd: (reps: number) => void }) {
               key={n}
               type="button"
               onClick={() => log(n, key)}
+              disabled={disabled}
               whileTap={reduce ? undefined : { scale: 0.95 }}
               transition={spring}
               aria-label={`Log ${n} push-ups`}
-              className="relative h-14 rounded-full bg-primary-tint text-lg font-bold text-ink tabular transition-colors hover:bg-primary hover:text-on-primary"
+              className="relative h-14 rounded-full bg-primary-tint text-lg font-bold text-ink tabular transition-colors hover:bg-primary hover:text-on-primary disabled:pointer-events-none disabled:opacity-50"
             >
               +{n}
               {pulse?.key === key && !reduce ? <Pulse pulseKey={pulse.n} /> : null}
@@ -75,18 +112,21 @@ export function QuickAdd({ onAdd }: { onAdd: (reps: number) => void }) {
           <NumberStepper
             value={custom}
             onChange={setCustom}
-            min={1}
-            max={500}
+            min={MIN_REPS}
+            max={MAX_REPS}
             label="custom set size"
-            onEnter={() => log(custom, "custom")}
+            unit="push-ups"
+            onValidChange={setCustomValid}
+            onEnter={(n) => log(n, "custom")}
           />
         </div>
         <motion.button
           type="button"
           onClick={() => log(custom, "custom")}
+          disabled={disabled || !customValid}
           whileTap={reduce ? undefined : { scale: 0.95 }}
           transition={spring}
-          className="relative inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 font-semibold text-on-primary shadow-[0_8px_20px_-8px_var(--primary)]"
+          className="relative inline-flex h-12 shrink-0 items-center gap-1.5 self-start rounded-full bg-primary px-5 font-semibold text-on-primary shadow-[0_8px_20px_-8px_var(--primary)] disabled:pointer-events-none disabled:opacity-50"
         >
           <Plus className="size-4" strokeWidth={3} aria-hidden="true" />
           Add set

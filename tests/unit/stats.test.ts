@@ -179,3 +179,30 @@ describe("computeStats", () => {
     });
   });
 });
+
+describe("targets over time", () => {
+  it("judges each day by the target it had then", async () => {
+    const { targetResolver, withTargetChange, currentStreak } = await import("@/lib/stats");
+    const history = withTargetChange([], 100, 150, "2026-12-09");
+    const targetFor = targetResolver(history, 150);
+    expect(targetFor("2026-12-08")).toBe(100);
+    expect(targetFor("2026-12-09")).toBe(150);
+    // 100 on the 8th met the old target; 150 on the 9th meets the new one.
+    const totals = new Map([
+      ["2026-12-08", 100],
+      ["2026-12-09", 150],
+    ]);
+    expect(currentStreak(totals, targetFor, "2026-12-09")).toBe(2);
+    // Under a flat 150, the 8th would have been a miss.
+    expect(currentStreak(totals, 150, "2026-12-09")).toBe(1);
+  });
+
+  it("keeps only the last change made on the same day", async () => {
+    const { withTargetChange } = await import("@/lib/stats");
+    const once = withTargetChange([], 100, 120, "2026-12-10");
+    expect(withTargetChange(once, 120, 90, "2026-12-10")).toEqual([
+      { from: "0000-01-01", target: 100 },
+      { from: "2026-12-10", target: 90 },
+    ]);
+  });
+});

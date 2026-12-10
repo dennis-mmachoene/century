@@ -1,17 +1,18 @@
 "use client";
 
 import { AnimatePresence, motion, useIsPresent } from "framer-motion";
-import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 
 interface ToastAction {
   label: string;
@@ -34,7 +35,8 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const DURATION_MS = 5000;
+/** Success toasts disappear after this long (paused while hovered or focused). */
+const SUCCESS_MS = 6000;
 
 export function useToast(): ToastApi {
   const ctx = useContext(ToastContext);
@@ -43,35 +45,38 @@ export function useToast(): ToastApi {
 }
 
 /**
- * Toasts appear at the bottom, above the mobile quick-add bar.
- * Only the newest one shows, so rapid logging doesn't stack a pile of toasts.
+ * Toasts at the bottom of the screen, above the mobile quick-add bar.
+ *
+ * - At most one success toast (the newest) and one error toast at a time.
+ * - Errors stay until dismissed, so a later success can't hide them.
+ * - Success toasts auto-dismiss, but pause while hovered or focused (WCAG 2.2.1).
+ * - `announceSuccess={false}` when the page has its own live region for the
+ *   same news (the dashboard), so screen readers don't hear it twice.
+ *   Errors are always announced.
  */
 export function ToastProvider({
   children,
   bottomOffsetClass = "bottom-6",
+  announceSuccess = true,
 }: {
   children: ReactNode;
-  /** Tailwind class to lift toasts above sticky bars. */
   bottomOffsetClass?: string;
+  announceSuccess?: boolean;
 }) {
-  const [toast, setToast] = useState<ToastItem | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const [success, setSuccess] = useState<ToastItem | null>(null);
+  const [error, setError] = useState<ToastItem | null>(null);
   const nextId = useRef(1);
-  const reduce = useReducedMotion();
 
   const dismiss = useCallback((id: number) => {
-    setToast((t) => (t?.id === id ? null : t));
+    setSuccess((t) => (t?.id === id ? null : t));
+    setError((t) => (t?.id === id ? null : t));
   }, []);
 
-  const show = useCallback(
-    (message: string, action?: ToastAction, tone: ToastTone = "success") => {
-      const id = nextId.current++;
-      setToast(action ? { id, message, tone, action } : { id, message, tone });
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => dismiss(id), DURATION_MS);
-    },
-    [dismiss],
-  );
+  const show = useCallback((message: string, action?: ToastAction, tone: ToastTone = "success") => {
+    const item: ToastItem = { id: nextId.current++, message, tone, ...(action ? { action } : {}) };
+    if (tone === "error") setError(item);
+    else setSuccess(item);
+  }, []);
 
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
 
@@ -79,15 +84,25 @@ export function ToastProvider({
     <ToastContext value={api}>
       {children}
       <div
-        role="status"
-        aria-live="polite"
-        className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 ${bottomOffsetClass}`}
+        className={`pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4 ${bottomOffsetClass}`}
       >
-        <AnimatePresence mode="popLayout">
-          {toast ? (
-            <ToastCard key={toast.id} toast={toast} reduce={Boolean(reduce)} onDismiss={dismiss} />
-          ) : null}
-        </AnimatePresence>
+        <div role="alert" className="contents">
+          <AnimatePresence mode="popLayout">
+            {error ? <ToastCard key={error.id} toast={error} onDismiss={dismiss} /> : null}
+          </AnimatePresence>
+        </div>
+        <div role="status" aria-live={announceSuccess ? "polite" : "off"} className="contents">
+          <AnimatePresence mode="popLayout">
+            {success ? (
+              <ToastCard
+                key={success.id}
+                toast={success}
+                onDismiss={dismiss}
+                autoDismissMs={SUCCESS_MS}
+              />
+            ) : null}
+          </AnimatePresence>
+        </div>
       </div>
     </ToastContext>
   );
@@ -99,18 +114,41 @@ export function ToastProvider({
  */
 function ToastCard({
   toast,
-  reduce,
   onDismiss,
+  autoDismissMs,
 }: {
   toast: ToastItem;
-  reduce: boolean;
   onDismiss: (id: number) => void;
+  autoDismissMs?: number;
 }) {
   const present = useIsPresent();
+  const reduce = useReducedMotion();
+  const [paused, setPaused] = useState(false);
+  const remaining = useRef(autoDismissMs ?? 0);
+  const startedAt = useRef(0);
+
+  useEffect(() => {
+    if (!autoDismissMs || paused) return;
+    startedAt.current = Date.now();
+    const timer = window.setTimeout(() => onDismiss(toast.id), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(800, remaining.current - (Date.now() - startedAt.current));
+    };
+  }, [autoDismissMs, paused, onDismiss, toast.id]);
+
+  const isError = toast.tone === "error";
+
   return (
     <motion.div
       inert={!present}
       aria-hidden={!present || undefined}
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
+      }}
       initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.96 }}
       animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
@@ -119,7 +157,7 @@ function ToastCard({
         present ? "pointer-events-auto" : "pointer-events-none"
       }`}
     >
-      {toast.tone === "error" ? (
+      {isError ? (
         <AlertCircle className="size-5 shrink-0 text-pink" aria-hidden="true" />
       ) : (
         <CheckCircle2 className="size-5 shrink-0 text-lime" aria-hidden="true" />

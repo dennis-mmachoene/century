@@ -20,6 +20,9 @@ const options: MongoClientOptions = {
   minPoolSize: 0,
   maxIdleTimeMS: 60_000,
   serverSelectionTimeoutMS: 8_000,
+  // A stalled socket fails after 10 s instead of hanging until the function is killed.
+  socketTimeoutMS: 10_000,
+  connectTimeoutMS: 8_000,
   appName: "century",
   retryWrites: true,
   enableUtf8Validation: true,
@@ -56,4 +59,11 @@ export function getMongoClient(): Promise<MongoClient> {
 export async function getDb(): Promise<Db> {
   const client = await getMongoClient();
   return client.db(getEnv().MONGODB_DB);
+}
+
+/** Closes the shared client. For tests and scripts only. */
+export async function closeMongoClient(): Promise<void> {
+  const pending = g._centuryMongoClient;
+  g._centuryMongoClient = undefined;
+  if (pending) await (await pending).close();
 }

@@ -7,6 +7,15 @@ const base = {
   AUTH_SECRET: "x".repeat(32),
 } as NodeJS.ProcessEnv;
 
+const prodExtras = {
+  NODE_ENV: "production",
+  UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
+  UPSTASH_REDIS_REST_TOKEN: "token",
+  APP_URL: "https://century.example",
+  SMTP_USER: "openair.mailer@gmail.com",
+  SMTP_PASS: "app-password",
+} as const;
+
 describe("parseEnv", () => {
   it("accepts a minimal dev config and applies defaults", () => {
     const env = parseEnv(base);
@@ -55,23 +64,38 @@ describe("parseEnv", () => {
 
   it("requires Upstash in production", () => {
     expect(() => parseEnv({ ...base, NODE_ENV: "production" })).toThrow(/Upstash/);
-    const env = parseEnv({
-      ...base,
-      NODE_ENV: "production",
-      UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
-      UPSTASH_REDIS_REST_TOKEN: "token",
-    });
+    const env = parseEnv({ ...base, ...prodExtras });
     expect(env.NODE_ENV).toBe("production");
+  });
+
+  it("requires email and an https APP_URL in production", () => {
+    const { SMTP_PASS: _p, ...noSmtp } = prodExtras;
+    expect(() => parseEnv({ ...base, ...noSmtp, SMTP_USER: undefined })).toThrow(/SMTP/);
+    expect(() => parseEnv({ ...base, ...prodExtras, APP_URL: "http://century.app" })).toThrow(
+      /APP_URL/,
+    );
+  });
+
+  it("strips a trailing slash from APP_URL", () => {
+    expect(parseEnv({ ...base, APP_URL: "https://century.app/" }).APP_URL).toBe(
+      "https://century.app",
+    );
+  });
+
+  it("relaxes production checks only for a build running on localhost, never on Vercel", () => {
+    const local = { ...base, NODE_ENV: "production" as const, APP_URL: "http://localhost:3100" };
+    expect(parseEnv(local).NODE_ENV).toBe("production");
+    expect(() => parseEnv({ ...local, VERCEL: "1" })).toThrow(/Upstash/);
+    expect(() => parseEnv({ ...base, NODE_ENV: "production" })).toThrow(/APP_URL/);
+    expect(() => parseEnv({ ...local, APP_URL: "http://localhost.evil.com" })).toThrow(/Upstash/);
   });
 
   it("refuses tls=false in production", () => {
     expect(() =>
       parseEnv({
         ...base,
-        NODE_ENV: "production",
+        ...prodExtras,
         MONGODB_URI: `${base.MONGODB_URI}/?tls=false`,
-        UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
-        UPSTASH_REDIS_REST_TOKEN: "token",
       }),
     ).toThrow(/TLS/);
   });

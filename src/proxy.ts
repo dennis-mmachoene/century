@@ -10,15 +10,27 @@ import { buildCsp, createNonce } from "@/lib/security/headers";
  *    Next.js reads the nonce from the request's CSP header and adds it to its
  *    own scripts automatically; the layout passes it to the theme script.
  * 2. Route protection:
- * - Signed-out visitors can only reach the landing page and the auth pages.
- * - Signed-in users are sent from the auth pages to the dashboard.
+ * - Signed-out visitors can only reach the public pages listed below.
+ * - Signed-in users are sent from the landing and sign-in pages to the dashboard.
  *
  * This is a first gate, not the only one. Every Server Action, Route Handler
  * and data read checks the session again on the server.
  */
 
-const PUBLIC_PATHS = new Set(["/", "/sign-in", "/sign-up"]);
-const AUTH_PAGES = new Set(["/sign-in", "/sign-up"]);
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/sign-in",
+  "/sign-up",
+  "/sign-out",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/privacy",
+  "/terms",
+  "/api/health",
+]);
+/** Pages that make no sense once signed in. (Reset and verify links still work.) */
+const SIGNED_OUT_ONLY = new Set(["/", "/sign-in", "/sign-up", "/forgot-password"]);
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.has(pathname) || pathname.startsWith("/api/auth/");
@@ -37,11 +49,16 @@ const protectReady = Promise.resolve(
     const { pathname, search } = req.nextUrl;
     const signedIn = Boolean(req.auth?.user?.id);
 
-    if (signedIn && AUTH_PAGES.has(pathname)) {
+    if (signedIn && SIGNED_OUT_ONLY.has(pathname)) {
       return withCsp(NextResponse.redirect(new URL("/dashboard", req.nextUrl)));
     }
 
-    if (!signedIn && !isPublic(pathname)) {
+    // Server Action calls carry a "next-action" header. They check the session
+    // themselves and answer "unauthorized", which the page handles (it keeps
+    // unsaved sets and sends you to sign in). A redirect here would hide that.
+    const isServerAction = req.method === "POST" && req.headers.has("next-action");
+
+    if (!signedIn && !isPublic(pathname) && !isServerAction) {
       if (pathname.startsWith("/api/")) {
         return withCsp(NextResponse.json({ error: { code: "unauthorized" } }, { status: 401 }));
       }
@@ -53,6 +70,8 @@ const protectReady = Promise.resolve(
 
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-nonce", nonce);
+    // One id per request, shown in error logs (Vercel's own id when available).
+    requestHeaders.set("x-request-id", req.headers.get("x-vercel-id") ?? crypto.randomUUID());
     requestHeaders.set("Content-Security-Policy", csp);
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }),

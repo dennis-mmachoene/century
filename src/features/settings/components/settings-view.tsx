@@ -1,19 +1,33 @@
 "use client";
 
-import { Loader2, MapPin, Moon, Sun, Target, Trash2, User } from "lucide-react";
+import {
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  MapPin,
+  Moon,
+  Sun,
+  Target,
+  Trash2,
+  User,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { useId, useState, type ReactNode } from "react";
+import { useDetectedTimeZone, useMounted } from "@/lib/hooks/use-mounted";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { TextField } from "@/components/ui/text-field";
-import { useMounted, useThemeSwitch } from "@/components/ui/theme-toggle";
+import { PasswordField, TextField } from "@/components/ui/text-field";
+import { GoogleButton } from "@/features/auth/components/google-button";
+import { useThemeSwitch } from "@/components/ui/theme-toggle";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import type { Theme } from "@/components/theme-provider";
 import type { ActionResult } from "@/lib/action-result";
+import { callAction, NETWORK_MESSAGE } from "@/lib/client/call-action";
 import {
   deleteAccountAction,
   updateDailyTargetAction,
@@ -28,20 +42,16 @@ function Spinner() {
 export interface SettingsData {
   name: string;
   email: string;
+  /**
+   * How you prove it's you before deleting: your password, or a recent
+   * Google sign-in (already done, or still needed).
+   */
+  deleteCheck: "password" | "google-recent" | "google-needed";
+  openDelete: boolean;
   dailyTarget: number;
   timezone: string;
   /** All IANA timezones, computed on the server so the list matches on hydration. */
   timezones: string[];
-}
-
-const noop = () => () => {};
-
-function useDetectedTimeZone(): string {
-  return useSyncExternalStore(
-    noop,
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    () => "",
-  );
 }
 
 function Section({
@@ -98,8 +108,11 @@ function SettingsInner({ data }: { data: SettingsData }) {
   const [name, setName] = useState(data.name);
   const [target, setTarget] = useState(data.dailyTarget);
   const [timezone, setTimezone] = useState(data.timezone);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(data.openDelete);
   const [confirmText, setConfirmText] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string[] | undefined>();
+  const [needGoogle, setNeedGoogle] = useState(data.deleteCheck === "google-needed");
 
   const zones =
     detected && !data.timezones.includes(detected) ? [detected, ...data.timezones] : data.timezones;
@@ -116,10 +129,14 @@ function SettingsInner({ data }: { data: SettingsData }) {
   ): Promise<ActionResult<T>> {
     setBusy(which);
     try {
-      const res = await action();
+      // callAction never throws: a lost connection becomes a clear message.
+      const res = await callAction(action);
       if (res.ok) {
         toast.show(success);
         router.refresh();
+      } else if (res.error.code === "unauthorized") {
+        toast.show(res.error.message, undefined, "error");
+        router.push(`/sign-in?callbackUrl=${encodeURIComponent("/settings")}`);
       } else {
         toast.show(res.error.message, undefined, "error");
       }
@@ -299,6 +316,50 @@ function SettingsInner({ data }: { data: SettingsData }) {
         </Section>
       </div>
 
+      <Section
+        id="data-heading"
+        icon={Download}
+        tone="bg-pink-tint text-pink-strong"
+        title="Your data"
+        description="Everything Century keeps about you, yours to download any time."
+      >
+        <div className="flex flex-wrap gap-3">
+          <a
+            href="/api/export?format=json"
+            download
+            className={buttonClasses({ variant: "secondary", pill: true })}
+          >
+            <Download className="size-4" aria-hidden="true" />
+            All my data (JSON)
+          </a>
+          <a
+            href="/api/export?format=csv"
+            download
+            className={buttonClasses({ variant: "secondary", pill: true })}
+          >
+            <FileSpreadsheet className="size-4" aria-hidden="true" />
+            My sets (CSV)
+          </a>
+        </div>
+        <p className="mt-4 text-sm text-muted">
+          Read how we handle it in our{" "}
+          <Link
+            href="/privacy"
+            className="font-semibold text-primary-strong underline-offset-4 hover:underline"
+          >
+            privacy notice
+          </Link>{" "}
+          and{" "}
+          <Link
+            href="/terms"
+            className="font-semibold text-primary-strong underline-offset-4 hover:underline"
+          >
+            terms
+          </Link>
+          .
+        </p>
+      </Section>
+
       {/* Danger zone */}
       <section
         aria-labelledby="danger-heading"
@@ -319,6 +380,9 @@ function SettingsInner({ data }: { data: SettingsData }) {
             pill
             onClick={() => {
               setConfirmText("");
+              setPassword("");
+              setPasswordError(undefined);
+              setDeleteError(undefined);
               setDeleteOpen(true);
             }}
             className="shrink-0"
@@ -342,13 +406,32 @@ function SettingsInner({ data }: { data: SettingsData }) {
             <Button
               variant="danger-solid"
               pill
-              disabled={confirmText !== "DELETE" || busy === "delete"}
+              disabled={
+                confirmText !== "DELETE" ||
+                busy === "delete" ||
+                needGoogle ||
+                (data.deleteCheck === "password" && password.length === 0)
+              }
               onClick={async () => {
                 setBusy("delete");
                 // On success the server signs you out and redirects; this only returns on failure.
-                const res = await deleteAccountAction({ confirm: confirmText });
-                setBusy(null);
-                if (!res.ok) setDeleteError([res.error.message]);
+                // No timeout here: the redirect can take a moment and must not show an error.
+                try {
+                  const res = await deleteAccountAction({
+                    confirm: confirmText,
+                    ...(data.deleteCheck === "password" ? { password } : {}),
+                  });
+                  if (res && !res.ok) {
+                    if (res.error.code === "reauth_required") setNeedGoogle(true);
+                    else if (res.error.fieldErrors?.password) {
+                      setPasswordError(res.error.fieldErrors.password);
+                    } else setDeleteError([res.error.message]);
+                  }
+                } catch {
+                  setDeleteError([NETWORK_MESSAGE]);
+                } finally {
+                  setBusy(null);
+                }
               }}
             >
               {busy === "delete" ? <Spinner /> : null}
@@ -369,6 +452,30 @@ function SettingsInner({ data }: { data: SettingsData }) {
           autoComplete="off"
           spellCheck={false}
         />
+        {data.deleteCheck === "password" ? (
+          <div className="mt-4">
+            <PasswordField
+              label="Your password"
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setPasswordError(undefined);
+              }}
+              errors={passwordError}
+              maxLength={256}
+            />
+          </div>
+        ) : needGoogle ? (
+          <div className="mt-4 flex flex-col gap-3">
+            <p className="text-sm">
+              To make sure it&apos;s really you, sign in with Google again first. You&apos;ll come
+              straight back here.
+            </p>
+            <GoogleButton callbackUrl="/settings?delete=1" label="Confirm with Google" reauth />
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

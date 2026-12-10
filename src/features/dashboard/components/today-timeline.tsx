@@ -11,7 +11,6 @@ import type { LoggedSet } from "../types";
 
 const TONES: DotTone[] = ["primary", "sun", "violet", "pink"];
 
-/** Today's sets, newest at the top, with animated enter and exit. */
 export function TodayTimeline({
   sets,
   timezone,
@@ -30,7 +29,11 @@ export function TodayTimeline({
   return (
     <Card as="section" aria-labelledby="sets-heading" className="p-5">
       <div className="flex items-center justify-between">
-        <h2 id="sets-heading" className="text-base font-semibold tracking-tight">
+        <h2
+          id="sets-heading"
+          tabIndex={-1}
+          className="text-base font-semibold tracking-tight outline-none"
+        >
           Today&apos;s sets
         </h2>
         <span className="text-sm text-muted tabular">
@@ -44,14 +47,14 @@ export function TodayTimeline({
             <Dumbbell className="size-6 text-primary-strong" aria-hidden="true" />
           </span>
           <p className="font-semibold">No sets yet.</p>
-          <p className="-mt-2 text-sm text-muted">Your first one counts the most.</p>
+          <p className="-mt-2 text-sm text-muted">Each set you log shows up here.</p>
         </div>
       ) : (
         <ul className="mt-3">
           <AnimatePresence initial={false}>
             {rows.map(({ set, number }, i) => (
               <Row
-                key={set.clientKey ?? set.id}
+                key={set.id}
                 layout={!reduce}
                 initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0, y: -8 }}
                 animate={reduce ? { opacity: 1 } : { opacity: 1, height: "auto", y: 0 }}
@@ -65,6 +68,7 @@ export function TodayTimeline({
                   time={formatTime(set.createdAt, timezone)}
                   tone={TONES[(number - 1) % TONES.length] ?? "primary"}
                   isLast={i === rows.length - 1}
+                  saving={Boolean(set.saving)}
                   onEdit={() => onEdit(set, number)}
                   onDelete={() => onDelete(set, number)}
                 />

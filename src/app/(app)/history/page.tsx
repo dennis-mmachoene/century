@@ -44,7 +44,7 @@ export default function HistoryPage() {
     <main id="main" tabIndex={-1} className="pb-12">
       <div className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">History</h1>
-        <p className="mt-1 font-medium text-muted">Every day you showed up, in colour.</p>
+        <p className="mt-1 font-medium text-muted">Your daily totals, streaks and best days.</p>
       </div>
       <Suspense fallback={<HistorySkeleton />}>
         <History />

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { EmailStatus, type EmailLinkResult } from "@/features/auth/components/email-status";
 import { getCurrentUser } from "@/features/auth/server/current-user";
 import { DashboardSkeleton } from "@/features/dashboard/components/dashboard-skeleton";
 import { DashboardView } from "@/features/dashboard/components/dashboard-view";
@@ -17,8 +18,18 @@ function greetingFor(now: Date, timeZone: string): string {
   return "Good evening";
 }
 
-async function Dashboard() {
+const LINK_RESULTS = new Set<EmailLinkResult>(["confirmed", "invalid", "error"]);
+
+async function Dashboard({
+  searchParams,
+}: {
+  searchParams: PageProps<"/dashboard">["searchParams"];
+}) {
   const user = await getCurrentUser();
+  const { email: emailParam } = await searchParams;
+  const linkResult = LINK_RESULTS.has(emailParam as EmailLinkResult)
+    ? (emailParam as EmailLinkResult)
+    : undefined;
   const now = new Date();
   const data = await getDashboardData(user, now);
   const date = new Intl.DateTimeFormat("en-US", {
@@ -36,16 +47,18 @@ async function Dashboard() {
         </h1>
         <p className="mt-1 font-medium text-muted">{date}</p>
       </div>
-      <DashboardView data={data} />
+      <EmailStatus result={linkResult} verified={user.emailVerified} email={user.email} />
+      {/* A new day starts a fresh view (no state carried over from yesterday). */}
+      <DashboardView key={data.todayLocalDate} data={data} />
     </>
   );
 }
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
     <main id="main" tabIndex={-1} className="pb-52 md:pb-12">
       <Suspense fallback={<DashboardSkeleton />}>
-        <Dashboard />
+        <Dashboard searchParams={searchParams} />
       </Suspense>
     </main>
   );

@@ -1,13 +1,11 @@
 /**
- * Typed mock data, used by tests and for design previews.
- *
- * This is the ONLY place mock data lives. The pages now use the real loaders
- * (`@/features/*\/loader.ts`), which return these same types.
+ * Deterministic sample data in the same shapes the real loaders return.
+ * Used by unit tests only.
  *
  * Output is deterministic for a given user and day (seeded), so server and
  * client render the same thing and the page doesn't jump on reload.
  */
-import type { DashboardData, DayTotal, LoggedSet } from "@/features/dashboard/types";
+import type { DashboardData, DayTotal, DaySummary, LoggedSet } from "@/features/dashboard/types";
 import type { HistoryData } from "@/features/history/types";
 import { addDays, localDateOf } from "@/lib/time/local-date";
 
@@ -58,11 +56,11 @@ function mockDayTotal(userId: string, localDate: string, target: number): number
   return Math.round(target * 0.35 + r() * target * 0.6); // partial
 }
 
-function pastDays(userId: string, today: string, target: number, count: number): DayTotal[] {
-  const days: DayTotal[] = [];
+function pastDays(userId: string, today: string, target: number, count: number): DaySummary[] {
+  const days: DaySummary[] = [];
   for (let i = count; i >= 1; i--) {
     const localDate = addDays(today, -i);
-    days.push({ localDate, total: mockDayTotal(userId, localDate, target) });
+    days.push({ localDate, total: mockDayTotal(userId, localDate, target), target });
   }
   return days;
 }
@@ -108,13 +106,16 @@ export function getMockDashboard(input: {
   }
 
   return {
+    userId: input.userId,
     firstName: input.name.trim().split(/\s+/)[0] ?? input.name,
     target: input.target,
     timezone: input.timezone,
     timezoneConfirmed: true,
     todayLocalDate: today,
     todaySets: mockTodaySets(input.userId, today, now, input.timezone),
+    todayTruncated: false,
     previousDays,
+    firstLocalDate: all.find((d) => d.total > 0)?.localDate ?? null,
     lifetimeBeforeToday: all.reduce((s, d) => s + d.total, 0),
     bestDayBeforeToday: best,
     daysHitBeforeToday: all.filter((d) => d.total >= input.target).length,
@@ -135,19 +136,24 @@ export function getMockHistory(input: {
   const now = input.now ?? new Date();
   const today = localDateOf(now, input.timezone);
   if (input.empty) {
-    return { target: input.target, timezone: input.timezone, todayLocalDate: today, days: [] };
+    return {
+      currentTarget: input.target,
+      timezone: input.timezone,
+      todayLocalDate: today,
+      days: [],
+    };
   }
   const todayTotal = mockTodaySets(input.userId, today, now, input.timezone).reduce(
     (s, x) => s + x.reps,
     0,
   );
   return {
-    target: input.target,
+    currentTarget: input.target,
     timezone: input.timezone,
     todayLocalDate: today,
     days: [
       ...pastDays(input.userId, today, input.target, HISTORY_DAYS),
-      { localDate: today, total: todayTotal },
+      { localDate: today, total: todayTotal, target: input.target },
     ],
   };
 }

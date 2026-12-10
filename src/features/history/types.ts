@@ -1,16 +1,13 @@
-import type { DayTotal } from "@/features/dashboard/types";
+import type { DaySummary } from "@/features/dashboard/types";
 
-/**
- * Data for the History page, loaded by `./loader.ts` (daily totals aggregation).
- * `@/lib/mock` produces the same shape for tests and design previews.
- */
 export interface HistoryData {
-  target: number;
   timezone: string;
   /** YYYY-MM-DD in the user's timezone. */
   todayLocalDate: string;
-  /** Every day from the first logged day up to today, oldest first. Days with no sets have total 0. */
-  days: DayTotal[];
+  /** Every day from the first logged day up to today, oldest first, each with its own target. */
+  days: DaySummary[];
+  /** Today's target, used for days with no recorded target (e.g. future days). */
+  currentTarget: number;
 }
 
-export type { DayTotal };
+export type { DaySummary };

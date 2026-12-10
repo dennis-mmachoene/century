@@ -4,6 +4,7 @@ import { ArrowRight, Flame, Hand, Repeat2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Blob, Dots } from "@/components/decor";
 import { Logo } from "@/components/logo";
+import { SiteFooter } from "@/components/site-footer";
 import { buttonClasses } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { DeletedNotice } from "@/features/landing/deleted-notice";
@@ -107,8 +108,8 @@ export default function LandingPage() {
                 </span>
               </h1>
               <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted">
-                Century is a bright, fast tracker for your daily push-ups. Tap once after each set,
-                see exactly what&apos;s left, and build a streak you&apos;re proud of.
+                Century counts your push-ups toward 100 a day. Tap once after each set, see
+                what&apos;s left, and keep your streak going.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/sign-up" className={buttonClasses({ size: "lg", pill: true })}>
@@ -147,7 +148,7 @@ export default function LandingPage() {
             How it works
           </p>
           <h2 id="how-heading" className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-            Three taps from zero to habit.
+            Log a set, see what&apos;s left, keep your streak.
           </h2>
           <ol className="mt-10 grid gap-4 md:grid-cols-3 md:gap-6">
             {STEPS.map(({ title, body, icon: Icon, tint, ink }, i) => (
@@ -209,9 +210,7 @@ export default function LandingPage() {
 
         {/* Closing CTA */}
         <section className="mx-auto w-full max-w-[1100px] px-4 py-20 text-center sm:px-6 md:py-28">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">
-            Your first set counts the most.
-          </h2>
+          <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">Start counting today.</h2>
           <p className="mx-auto mt-4 max-w-md text-lg text-muted">
             It takes ten seconds to sign up and one tap to log.
           </p>
@@ -225,20 +224,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex w-full max-w-[1100px] flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-muted sm:flex-row sm:px-6">
-          <Logo className="text-ink" />
-          <nav aria-label="Footer" className="flex gap-6">
-            <Link href="/sign-in" className="hover:text-ink">
-              Sign in
-            </Link>
-            <Link href="/sign-up" className="hover:text-ink">
-              Create account
-            </Link>
-          </nav>
-          <p>© 2026 Century</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

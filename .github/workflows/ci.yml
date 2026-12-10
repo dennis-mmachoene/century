@@ -12,14 +12,17 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Actions are pinned to exact commits (a tag can be moved; a commit can't).
+# Dependabot keeps them up to date.
+
 jobs:
   checks:
     name: Audit, typecheck, lint, unit tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -33,10 +36,22 @@ jobs:
       # The build never reads secrets (env vars are validated when the server starts).
       - run: npm run build
 
-  e2e:
-    name: End-to-end (Playwright)
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Blocks pull requests that add dependencies with known high or critical vulnerabilities.
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: high
+
+  e2e:
+    name: Database tests and end-to-end (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: checks
     services:
       mongo:
@@ -49,19 +64,25 @@ jobs:
       # A throwaway local database just for this job. Never a real secret.
       MONGODB_URI: mongodb://localhost:27017
       MONGODB_DB: century-e2e
+      MONGODB_TEST_URI: mongodb://localhost:27017
       AUTH_URL: http://localhost:3100
+      # A production build on localhost: no Upstash, email or https needed.
+      APP_URL: http://localhost:3100
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Repository tests on a real MongoDB
+        run: npx vitest run tests/integration
       - name: Generate a one-off AUTH_SECRET
         run: echo "AUTH_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - run: npx playwright install --with-deps chromium
+      # Builds for production and runs against `next start` (real CSP and headers).
       - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-report

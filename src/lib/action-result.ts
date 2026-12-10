@@ -5,7 +5,18 @@
  */
 
 export type ActionErrorCode =
-  "validation" | "unauthorized" | "not_found" | "rate_limited" | "conflict" | "server_error";
+  | "validation"
+  | "unauthorized"
+  | "not_found"
+  | "rate_limited"
+  | "conflict"
+  | "server_error"
+  /** The action needs a fresh sign-in first (e.g. deleting the account). */
+  | "reauth_required"
+  /** The request never got an answer (offline, connection dropped). Client-side only. */
+  | "network"
+  /** No answer within the time limit. Client-side only. */
+  | "timeout";
 
 export interface ActionError {
   code: ActionErrorCode;

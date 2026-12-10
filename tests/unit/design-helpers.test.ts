@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { heatLevel } from "@/components/ui/heatmap";
 import { deriveStats, formatTime } from "@/features/dashboard/derive";
-import { addDays, getMockDashboard, getMockHistory } from "@/lib/mock";
+import { addDays, getMockDashboard, getMockHistory } from "../fixtures/mock-data";
 
 describe("heatLevel", () => {
   it("buckets totals against the target", () => {

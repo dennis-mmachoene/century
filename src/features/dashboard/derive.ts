@@ -1,14 +1,17 @@
+import { averageOver } from "@/lib/stats";
 import { addDays } from "@/lib/time/local-date";
 import type { DashboardData, DayTotal } from "./types";
 
 /**
- * Display-only maths for the dashboard, recomputed as today's total changes.
- * The real, tested stats module (`src/lib/stats`) replaces this in build Step 2.
+ * Today's live numbers: the server sends stats for the days before today, and
+ * this adds today's running total as sets are logged. Averages come from the
+ * same tested function as everywhere else (`lib/stats`).
  */
 
 export interface WeekDay {
   localDate: string;
   total: number;
+  target: number;
   isToday: boolean;
   /** Later this week; nothing logged yet. */
   isFuture: boolean;
@@ -40,31 +43,34 @@ function weekday(localDate: string) {
 }
 
 export function deriveStats(data: DashboardData, todayTotal: number): DerivedStats {
+  const today = data.todayLocalDate;
   const hit = todayTotal >= data.target;
-  // Calendar week, Monday to Sunday, like a fitness app's week rings.
+
   const totals = new Map(data.previousDays.map((d) => [d.localDate, d.total]));
-  totals.set(data.todayLocalDate, todayTotal);
-  const mondayOffset = (new Date(`${data.todayLocalDate}T12:00:00Z`).getUTCDay() + 6) % 7;
-  const monday = addDays(data.todayLocalDate, -mondayOffset);
+  totals.set(today, todayTotal);
+  const targets = new Map(data.previousDays.map((d) => [d.localDate, d.target]));
+
+  // Calendar week, Monday to Sunday, like a fitness app's week rings.
+  const mondayOffset = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const monday = addDays(today, -mondayOffset);
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const localDate = addDays(monday, i);
     return {
       localDate,
       total: totals.get(localDate) ?? 0,
-      isToday: localDate === data.todayLocalDate,
-      isFuture: localDate > data.todayLocalDate,
+      // Future days (and today) use today's target.
+      target: targets.get(localDate) ?? data.target,
+      isToday: localDate === today,
+      isFuture: localDate > today,
       ...weekday(localDate),
     };
   });
-  // Average over the last 7 days ending today (not the calendar week).
-  let sum7 = 0;
-  for (let i = 0; i < 7; i++) sum7 += totals.get(addDays(data.todayLocalDate, -i)) ?? 0;
-  const avg7 = Math.round(sum7 / 7);
-  const todayAsDay = { localDate: data.todayLocalDate, total: todayTotal };
+
+  const firstDay = data.firstLocalDate ?? (todayTotal > 0 ? today : null);
   const best =
     data.bestDayBeforeToday && data.bestDayBeforeToday.total >= todayTotal
       ? data.bestDayBeforeToday
-      : todayAsDay;
+      : { localDate: today, total: todayTotal };
 
   return {
     todayTotal,
@@ -74,7 +80,7 @@ export function deriveStats(data: DashboardData, todayTotal: number): DerivedSta
     // Today still in progress doesn't break the streak; hitting it extends it.
     streak: data.streakBeforeToday + (hit ? 1 : 0),
     week,
-    avg7,
+    avg7: averageOver(totals, today, 7, firstDay),
     best,
     daysHit: data.daysHitBeforeToday + (hit ? 1 : 0),
     lifetime: data.lifetimeBeforeToday + todayTotal,

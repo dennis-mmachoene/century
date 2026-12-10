@@ -3,12 +3,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { Check, Sparkles } from "lucide-react";
-import { Blob } from "@/components/decor";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Card } from "@/components/ui/card";
 import { ProgressRing } from "@/components/ui/progress-ring";
 
-/** The hero card: big ring, huge count, and what's left (or the bonus). */
 export function HeroRing({
   total,
   target,
@@ -32,8 +30,6 @@ export function HeroRing({
       <h2 id="today-heading" className="sr-only">
         Today&apos;s progress
       </h2>
-      <Blob tone={hit ? "lime" : "sun"} className="-top-24 -right-16 size-80" strength={40} />
-      <Blob tone={hit ? "lime" : "primary"} className="-bottom-28 -left-20 size-80" strength={22} />
 
       <div className="relative mx-auto flex w-full max-w-[340px] justify-center">
         <ProgressRing value={total} target={target} size={340} stroke={32} label="Today's progress">
@@ -45,7 +41,7 @@ export function HeroRing({
                 animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                className="mb-2 inline-flex items-center gap-1 overflow-hidden rounded-full bg-lime bg-[linear-gradient(110deg,transparent_30%,rgb(255_255_255/0.55)_50%,transparent_70%)] bg-[length:200%_100%] px-3 py-1 text-xs font-bold tracking-wide text-ink uppercase motion-safe:animate-shimmer"
+                className="mb-2 inline-flex items-center gap-1 overflow-hidden rounded-full bg-lime bg-[linear-gradient(110deg,transparent_30%,rgb(255_255_255/0.55)_50%,transparent_70%)] bg-[length:200%_100%] px-3 py-1 text-xs font-bold tracking-wide text-on-primary uppercase motion-safe:animate-shimmer"
               >
                 <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
                 Target hit

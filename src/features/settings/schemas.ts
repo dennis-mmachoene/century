@@ -20,5 +20,16 @@ export const dailyTargetSchema = z
 
 export const timezoneUpdateSchema = z.object({ timezone: timezoneSchema }).strict();
 
-/** The user must type DELETE exactly. */
-export const deleteAccountSchema = z.object({ confirm: z.literal("DELETE") }).strict();
+/**
+ * The user must type DELETE exactly. Password users also enter their
+ * password; Google users must have signed in within the last few minutes.
+ */
+export const deleteAccountSchema = z
+  .object({
+    confirm: z.literal("DELETE"),
+    password: z.string().max(256).optional(),
+  })
+  .strict();
+
+/** How recent a Google sign-in must be to delete the account. */
+export const REAUTH_WINDOW_SECONDS = 10 * 60;

@@ -3,16 +3,7 @@ import { Card } from "@/components/ui/card";
 import { MiniRing } from "@/components/ui/progress-ring";
 import type { WeekDay } from "../derive";
 
-/** Current streak chip and the last 7 days as small rings. */
-export function StreakWeek({
-  streak,
-  week,
-  target,
-}: {
-  streak: number;
-  week: WeekDay[];
-  target: number;
-}) {
+export function StreakWeek({ streak, week }: { streak: number; week: WeekDay[] }) {
   return (
     <Card as="section" aria-labelledby="week-heading" className="p-5">
       <div className="flex items-center justify-between gap-3">
@@ -28,7 +19,7 @@ export function StreakWeek({
 
       <ol className="mt-4 grid grid-cols-7 gap-1">
         {week.map((d) => {
-          const hit = d.total >= target;
+          const hit = d.total >= d.target;
           const status = d.isFuture
             ? "upcoming"
             : hit
@@ -51,7 +42,7 @@ export function StreakWeek({
                 {d.label}
               </span>
               <span className="relative inline-flex">
-                <MiniRing value={d.total} target={target} size={40} stroke={7} dim={d.isFuture} />
+                <MiniRing value={d.total} target={d.target} size={40} stroke={7} dim={d.isFuture} />
                 {hit && !d.isFuture ? (
                   <Check
                     className="absolute inset-0 m-auto size-3.5 text-lime-strong"

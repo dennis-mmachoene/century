@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { formatLongDate, Heatmap, HeatmapLegend, heatLevel } from "@/components/ui/heatmap";
 import { limeForOver } from "@/lib/design/over-target";
 import { addDays } from "@/lib/time/local-date";
-import type { DayTotal, HistoryData } from "../types";
+import type { DaySummary, HistoryData } from "../types";
 
 const monthName = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -42,15 +42,21 @@ function HistoryContent({ data }: { data: HistoryData }) {
   const [month, setMonth] = useState(currentMonth);
   const [selected, setSelected] = useState<string>(data.todayLocalDate);
   const totals = useMemo(() => new Map(data.days.map((d) => [d.localDate, d.total])), [data.days]);
+  const targets = useMemo(
+    () => new Map(data.days.map((d) => [d.localDate, d.target])),
+    [data.days],
+  );
+  const targetFor = (localDate: string) => targets.get(localDate) ?? data.currentTarget;
 
   const monthDays = data.days.filter((d) => d.localDate.startsWith(month));
   const monthTotal = monthDays.reduce((s, d) => s + d.total, 0);
-  const monthHit = monthDays.filter((d) => d.total >= data.target).length;
+  const monthHit = monthDays.filter((d) => d.total >= d.target).length;
   const selectedTotal = totals.get(selected) ?? 0;
+  const selectedTarget = targetFor(selected);
 
-  const recent: DayTotal[] = Array.from({ length: 14 }, (_, i) => {
+  const recent: DaySummary[] = Array.from({ length: 14 }, (_, i) => {
     const localDate = addDays(data.todayLocalDate, -i);
-    return { localDate, total: totals.get(localDate) ?? 0 };
+    return { localDate, total: totals.get(localDate) ?? 0, target: targetFor(localDate) };
   });
 
   return (
@@ -100,7 +106,7 @@ function HistoryContent({ data }: { data: HistoryData }) {
               <Heatmap
                 month={month}
                 totals={totals}
-                target={data.target}
+                targetFor={targetFor}
                 todayLocalDate={data.todayLocalDate}
                 selected={selected}
                 onSelect={setSelected}
@@ -126,12 +132,12 @@ function HistoryContent({ data }: { data: HistoryData }) {
         >
           <span
             className={`inline-flex size-12 shrink-0 items-center justify-center rounded-2xl ${
-              selectedTotal >= data.target
+              selectedTotal >= selectedTarget
                 ? "bg-lime text-on-primary"
                 : "bg-primary-tint text-primary-strong"
             }`}
           >
-            {selectedTotal >= data.target ? (
+            {selectedTotal >= selectedTarget ? (
               <Check className="size-6" strokeWidth={3} aria-hidden="true" />
             ) : (
               <CalendarDays className="size-6" aria-hidden="true" />
@@ -143,8 +149,8 @@ function HistoryContent({ data }: { data: HistoryData }) {
             </p>
             <p className="text-sm text-muted">
               <span className="font-semibold text-ink tabular">{selectedTotal}</span> of{" "}
-              {data.target} push-ups
-              {selectedTotal >= data.target ? " · target hit" : ""}
+              {selectedTarget} push-ups
+              {selectedTotal >= selectedTarget ? " · target hit" : ""}
             </p>
           </div>
         </div>
@@ -156,8 +162,8 @@ function HistoryContent({ data }: { data: HistoryData }) {
         </h2>
         <ul className="mt-4 flex flex-col gap-1">
           {recent.map((d, i) => {
-            const level = heatLevel(d.total, data.target);
-            const pct = Math.min(d.total / data.target, 1) * 100;
+            const level = heatLevel(d.total, d.target);
+            const pct = Math.min(d.total / d.target, 1) * 100;
             const label =
               i === 0
                 ? "Today"
@@ -187,8 +193,7 @@ function HistoryContent({ data }: { data: HistoryData }) {
                       }`}
                       style={{
                         width: `${pct}%`,
-                        backgroundColor:
-                          level === 3 ? limeForOver(d.total, data.target) : undefined,
+                        backgroundColor: level === 3 ? limeForOver(d.total, d.target) : undefined,
                       }}
                     />
                   </span>

@@ -1,22 +1,14 @@
 "use client";
 
-import { useActionState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useActionState } from "react";
+import { useDetectedTimeZone } from "@/lib/hooks/use-mounted";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { keepFormValues } from "@/lib/client/keep-form-values";
 import { PasswordField, TextField } from "@/components/ui/text-field";
 import { signUpAction, type AuthFormState } from "../actions";
 import { FormAlert } from "./form-alert";
-
-const noop = () => () => {};
-
-/** The browser's IANA timezone. Empty on the server, filled after hydration. */
-function useDetectedTimeZone(): string {
-  return useSyncExternalStore(
-    noop,
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    () => "",
-  );
-}
 
 export function SignUpForm() {
   const [state, action, pending] = useActionState<AuthFormState, FormData>(signUpAction, null);
@@ -25,7 +17,12 @@ export function SignUpForm() {
   const fe = error?.fieldErrors;
 
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form
+      action={action}
+      onSubmit={keepFormValues(action)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <input type="hidden" name="timezone" value={timezone} />
       <FormAlert message={error?.message} />
       <TextField
@@ -66,6 +63,23 @@ export function SignUpForm() {
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
         {pending ? "Creating account" : "Create account"}
       </Button>
+      <p className="text-center text-sm text-muted">
+        By creating an account, you agree to our{" "}
+        <Link
+          href="/terms"
+          className="font-semibold text-primary-strong underline-offset-4 hover:underline"
+        >
+          terms
+        </Link>{" "}
+        and{" "}
+        <Link
+          href="/privacy"
+          className="font-semibold text-primary-strong underline-offset-4 hover:underline"
+        >
+          privacy notice
+        </Link>
+        .
+      </p>
     </form>
   );
 }

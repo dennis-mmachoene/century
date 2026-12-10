@@ -6,7 +6,6 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
-/** Centered card on the cream background, with a colourful glow behind it. */
 export function AuthShell({
   title,
   subtitle,

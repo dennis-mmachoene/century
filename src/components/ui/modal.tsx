@@ -15,6 +15,7 @@ export function Modal({
   description,
   children,
   footer,
+  returnFocusTo,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +23,11 @@ export function Modal({
   description?: string;
   children?: ReactNode;
   footer?: ReactNode;
+  /**
+   * Element id to focus after closing, instead of the button that opened the
+   * modal. Use it when that button may be gone (e.g. its row was deleted).
+   */
+  returnFocusTo?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -31,8 +37,12 @@ export function Modal({
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+    if (!open && dialog.open) {
+      dialog.close();
+      // The browser has just returned focus to the opener; move it if asked.
+      if (returnFocusTo) document.getElementById(returnFocusTo)?.focus();
+    }
+  }, [open, returnFocusTo]);
 
   return (
     <dialog

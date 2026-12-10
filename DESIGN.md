@@ -84,11 +84,17 @@ Rules:
 | `ThemeToggle`                | Sun/Moon morph, label "Switch to dark/light mode".                                                                                                                                                                           |
 | `Skeleton`                   | Pulse block for loading states; match the real layout.                                                                                                                                                                       |
 | `TimelineItem`               | Dot + "Set 4 · +10 · 2:14 PM" + edit/delete (hover on desktop, always on touch).                                                                                                                                             |
-
-Coming in the next pass: `SegmentedControl`, `Heatmap`.
+| `SegmentedControl`           | Two or three exclusive choices as pills (theme switch). Arrow keys move between them.                                                                                                                                        |
+| `Heatmap`                    | Month grid coloured by volume against each day's own target; every cell has a text label.                                                                                                                                    |
 
 Decoration (`src/components/decor.tsx`): `Blob` (radial-gradient colour glow, cheap to paint)
 and `Dots` (faint dotted texture). Always `aria-hidden`, never behind body text at full strength.
+Used on the landing and sign-in pages only. Inside the app, colour carries information, so
+there's no decoration.
+
+Status messages: errors (`FormAlert`, error toasts) stay until dismissed; good news
+(`FormNotice`, success toasts) is polite and success toasts pause while hovered or focused.
+The offline banner sits under the header on every signed-in page.
 
 ## 6. Motion
 

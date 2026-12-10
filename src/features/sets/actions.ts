@@ -1,12 +1,13 @@
 "use server";
 
 import type { z } from "zod";
-import { getSessionUserId } from "@/features/auth/server/session";
+import { getActiveUserId } from "@/features/auth/server/session";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import type { SetRecord } from "@/lib/repositories/sets.repository";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { deleteSetSchema, editSetSchema, logSetSchema, restoreSetSchema } from "./schemas";
 import * as service from "./service";
+import { logError } from "@/lib/log";
 
 /**
  * Server Actions for sets.
@@ -22,6 +23,7 @@ import * as service from "./service";
  */
 
 const NOT_FOUND = "That set no longer exists. Refresh to see the latest.";
+const SIGNED_OUT = "Your session has ended. Please sign in again.";
 const SERVER_ERROR = "Something went wrong. Your sets are safe. Please try again.";
 
 type Handler<S extends z.ZodType> = (
@@ -34,8 +36,14 @@ async function run<S extends z.ZodType>(
   raw: unknown,
   handler: Handler<S>,
 ): Promise<ActionResult<SetRecord>> {
-  const userId = await getSessionUserId();
-  if (!userId) return fail("unauthorized", "Please sign in again.");
+  let userId: string | null;
+  try {
+    userId = await getActiveUserId();
+  } catch (err) {
+    void logError("sets", "session check failed", err);
+    return fail("server_error", SERVER_ERROR);
+  }
+  if (!userId) return fail("unauthorized", SIGNED_OUT);
 
   const limited = await rateLimit("write", userId);
   if (!limited.success)
@@ -49,18 +57,19 @@ async function run<S extends z.ZodType>(
   try {
     const result = await handler(userId, parsed.data);
     if (result.ok) return ok(result.data);
-    return result.code === "invalid"
-      ? fail("validation", "That can't be undone any more.")
-      : fail("not_found", NOT_FOUND);
-  } catch {
-    // Log the action name only. No user data, no stack trace to the client.
-    console.error("[sets] action failed");
+    if (result.code === "no_account") return fail("unauthorized", SIGNED_OUT);
+    if (result.code === "invalid")
+      return fail("validation", "That set couldn't be saved. Please try again.");
+    return fail("not_found", NOT_FOUND);
+  } catch (err) {
+    // No user data in the log, and no stack trace to the client.
+    void logError("sets", "action failed", err);
     return fail("server_error", SERVER_ERROR);
   }
 }
 
 export async function logSetAction(input: unknown): Promise<ActionResult<SetRecord>> {
-  return run(logSetSchema, input, (userId, { reps }) => service.logSet(userId, reps));
+  return run(logSetSchema, input, (userId, { id, reps }) => service.logSet(userId, id, reps));
 }
 
 export async function editSetAction(input: unknown): Promise<ActionResult<SetRecord>> {
@@ -74,7 +83,5 @@ export async function deleteSetAction(input: unknown): Promise<ActionResult<SetR
 }
 
 export async function restoreSetAction(input: unknown): Promise<ActionResult<SetRecord>> {
-  return run(restoreSetSchema, input, (userId, { reps, createdAt }) =>
-    service.restoreSet(userId, reps, createdAt),
-  );
+  return run(restoreSetSchema, input, (userId, { setId }) => service.restoreSet(userId, setId));
 }

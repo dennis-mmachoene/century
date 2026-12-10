@@ -3,6 +3,7 @@ import {
   clientIpFrom,
   memoryLimit,
   RATE_LIMITS,
+  rateLimitMessage,
   resetMemoryLimits,
 } from "@/lib/security/rate-limit";
 
@@ -15,9 +16,10 @@ describe("memoryLimit", () => {
     for (let i = 0; i < limit; i++) {
       expect(memoryLimit("signInEmail", "k", t0 + i).success).toBe(true);
     }
-    const blocked = memoryLimit("signInEmail", "k", t0 + limit);
-    expect(blocked.success).toBe(false);
-    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+    expect(memoryLimit("signInEmail", "k", t0 + limit)).toEqual({
+      success: false,
+      reason: "limited",
+    });
 
     // After the window passes, attempts are allowed again.
     expect(memoryLimit("signInEmail", "k", t0 + windowMs + 1).success).toBe(true);
@@ -33,12 +35,24 @@ describe("memoryLimit", () => {
 });
 
 describe("clientIpFrom", () => {
-  it("uses the first x-forwarded-for entry", () => {
+  it("prefers x-real-ip (set by Vercel)", () => {
+    expect(
+      clientIpFrom(new Headers({ "x-real-ip": "198.51.100.7", "x-forwarded-for": "1.2.3.4" })),
+    ).toBe("198.51.100.7");
+  });
+  it("otherwise uses the first x-forwarded-for entry", () => {
     expect(clientIpFrom(new Headers({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" }))).toBe(
       "203.0.113.5",
     );
   });
   it("falls back safely", () => {
     expect(clientIpFrom(new Headers())).toBe("unknown");
+  });
+});
+
+describe("rateLimitMessage", () => {
+  it("does not blame the user when the limiter is down", () => {
+    expect(rateLimitMessage({ reason: "unavailable" })).toMatch(/temporarily unavailable/);
+    expect(rateLimitMessage({ reason: "limited" })).toMatch(/Too many attempts/);
   });
 });

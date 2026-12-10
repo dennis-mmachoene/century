@@ -11,7 +11,6 @@ export const APP_LINKS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-/** Pill navigation for the signed-in app. Marks the current page with aria-current. */
 export function AppNav({ className = "" }: { className?: string }) {
   const pathname = usePathname();
   return (
@@ -24,14 +23,14 @@ export function AppNav({ className = "" }: { className?: string }) {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex h-10 items-center gap-2 rounded-full px-3 text-sm font-semibold transition-colors sm:px-4 ${
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold transition-colors sm:gap-2 sm:px-4 ${
                   active
                     ? "bg-primary text-on-primary"
                     : "text-muted hover:bg-surface-2 hover:text-ink"
                 }`}
               >
                 <Icon className="size-4" aria-hidden="true" />
-                <span className={active ? "" : "max-sm:sr-only"}>{label}</span>
+                <span>{label}</span>
               </Link>
             </li>
           );

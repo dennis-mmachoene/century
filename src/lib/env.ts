@@ -48,6 +48,25 @@ export const envSchema = z
     // Upstash Redis (rate limiting). Required in production.
     UPSTASH_REDIS_REST_URL: optionalUrl,
     UPSTASH_REDIS_REST_TOKEN: optionalNonEmpty,
+
+    // Public address of the app, used in links inside emails. Required in
+    // production. Links are never built from the request's Host header,
+    // which a visitor can fake.
+    APP_URL: blankAsUnset(z.url().transform((v) => v.replace(/\/+$/, ""))),
+
+    // Set by Vercel on every deployment.
+    VERCEL: optionalNonEmpty,
+
+    // Email (password reset, email confirmation) over SMTP. Required in production.
+    SMTP_HOST: optionalNonEmpty.default("smtp.gmail.com"),
+    SMTP_PORT: blankAsUnset(z.coerce.number().int().min(1).max(65535)).default(465),
+    SMTP_USER: optionalNonEmpty,
+    SMTP_PASS: optionalNonEmpty,
+    /** e.g. "Century by Open Air <openair.mailer@gmail.com>". Defaults to SMTP_USER. */
+    MAIL_FROM: optionalNonEmpty,
+
+    // Where people write about their data (shown on the privacy page).
+    PRIVACY_CONTACT_EMAIL: blankAsUnset(z.email()),
   })
   .superRefine((env, ctx) => {
     const hasId = Boolean(env.AUTH_GOOGLE_ID);
@@ -69,12 +88,49 @@ export const envSchema = z
         message: "set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, or neither",
       });
     }
-    if (env.NODE_ENV === "production" && !(hasRedisUrl && hasRedisToken)) {
+    // A production build running on your own computer (for testing) doesn't
+    // need Upstash, email or https. Only when APP_URL says localhost, and
+    // never on Vercel.
+    const live = env.NODE_ENV === "production" && !isLocalPreview(env);
+
+    if (live && !(hasRedisUrl && hasRedisToken)) {
       ctx.addIssue({
         code: "custom",
         path: ["UPSTASH_REDIS_REST_URL"],
         message: "Upstash Redis is required in production for rate limiting",
       });
+    }
+    const hasSmtpUser = Boolean(env.SMTP_USER);
+    const hasSmtpPass = Boolean(env.SMTP_PASS);
+    if (hasSmtpUser !== hasSmtpPass) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SMTP_USER"],
+        message: "set both SMTP_USER and SMTP_PASS, or neither",
+      });
+    }
+    if (env.NODE_ENV === "production" && !env.APP_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["APP_URL"],
+        message: "is required in production (your site's https:// address)",
+      });
+    }
+    if (live) {
+      if (!(hasSmtpUser && hasSmtpPass)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["SMTP_USER"],
+          message: "email (SMTP) is required in production for password reset",
+        });
+      }
+      if (env.APP_URL && !env.APP_URL.startsWith("https://")) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["APP_URL"],
+          message: "must be your site's https:// address in production",
+        });
+      }
     }
     if (env.NODE_ENV === "production" && env.MONGODB_URI.includes("tls=false")) {
       ctx.addIssue({
@@ -86,6 +142,15 @@ export const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+const LOCALHOST_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+function isLocalPreview(env: {
+  APP_URL?: string | undefined;
+  VERCEL?: string | undefined;
+}): boolean {
+  return !env.VERCEL && Boolean(env.APP_URL && LOCALHOST_URL.test(env.APP_URL));
+}
 
 let cached: Env | undefined;
 
@@ -110,4 +175,14 @@ export function getEnv(): Env {
 export function isGoogleAuthEnabled(): boolean {
   const env = getEnv();
   return Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET);
+}
+
+export function isEmailEnabled(): boolean {
+  const env = getEnv();
+  return Boolean(env.SMTP_USER && env.SMTP_PASS);
+}
+
+/** Base address for links in emails. Never built from the request's Host header. */
+export function appUrl(): string {
+  return getEnv().APP_URL ?? "http://localhost:3000";
 }
